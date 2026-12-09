@@ -1,4 +1,4 @@
-name: Build and Push Docker Image to Cloudsmith
+name: Build and Push to Cloudsmith
 
 on:
   push:
@@ -10,40 +10,46 @@ jobs:
   build-and-push:
     runs-on: ubuntu-latest
     
+    env:
+      REGISTRY: docker.cloudsmith.io
+      IMAGE_NAME: cloudsmith-demo
+      IMAGE_TAG: v1.0
+    
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
     
-    - name: Set up Docker
+    - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
     
     - name: Build Docker image
       run: |
-        docker build -t cloudsmith-demo:v1.0 .
+        docker build -t ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }} .
+        docker tag ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }} ${{ env.IMAGE_NAME }}:latest
       shell: bash
     
-    - name: Login to Cloudsmith Registry
+    - name: Authenticate with Cloudsmith (SSO)
       run: |
-        echo "${{ secrets.CLOUDSMITH_API_KEY }}" | docker login docker.cloudsmith.io \
+        echo "${{ secrets.CLOUDSMITH_API_KEY }}" | docker login ${{ env.REGISTRY }} \
           -u "${{ secrets.CLOUDSMITH_USERNAME }}" \
           --password-stdin
       shell: bash
     
-    - name: Tag image for Cloudsmith
+    - name: Tag image for Cloudsmith registry
       run: |
-        REGISTRY_URL="docker.cloudsmith.io/${{ secrets.CLOUDSMITH_ORG }}/${{ secrets.CLOUDSMITH_REPO }}"
-        docker tag cloudsmith-demo:v1.0 "$REGISTRY_URL/cloudsmith-demo:v1.0"
-        docker tag cloudsmith-demo:v1.0 "$REGISTRY_URL/cloudsmith-demo:latest"
+        FULL_URL="${{ env.REGISTRY }}/${{ secrets.CLOUDSMITH_WORKSPACE }}/${{ secrets.CLOUDSMITH_REPO }}/${{ env.IMAGE_NAME }}"
+        docker tag ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }} "$FULL_URL:${{ env.IMAGE_TAG }}"
+        docker tag ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }} "$FULL_URL:latest"
       shell: bash
     
-    - name: Push image to Cloudsmith
+    - name: Push images to Cloudsmith
       run: |
-        REGISTRY_URL="docker.cloudsmith.io/${{ secrets.CLOUDSMITH_ORG }}/${{ secrets.CLOUDSMITH_REPO }}"
-        docker push "$REGISTRY_URL/cloudsmith-demo:v1.0"
-        docker push "$REGISTRY_URL/cloudsmith-demo:latest"
+        FULL_URL="${{ env.REGISTRY }}/${{ secrets.CLOUDSMITH_WORKSPACE }}/${{ secrets.CLOUDSMITH_REPO }}/${{ env.IMAGE_NAME }}"
+        docker push "$FULL_URL:${{ env.IMAGE_TAG }}"
+        docker push "$FULL_URL:latest"
       shell: bash
     
     - name: Logout from Docker
       if: always()
-      run: docker logout docker.cloudsmith.io
+      run: docker logout ${{ env.REGISTRY }}
       shell: bash
