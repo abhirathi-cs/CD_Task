@@ -11,4 +11,4 @@ jobs:
     - uses: actions/checkout@v4
     - run: docker build -t cloudsmith-demo:v1.0 .
     - run: echo "${{ secrets.CLOUDSMITH_API_KEY }}" | docker login docker.cloudsmith.io -u "${{ secrets.CLOUDSMITH_USERNAME }}" --password-stdin
-    - run: docker push docker.cloudsmith.io/YOUR_WORKSPACE/YOUR_REPO/cloudsmith-demo:v1.0
+    - run: docker push docker.cloudsmith.io/${{ secrets.CLOUDSMITH_WORKSPACE }}/${{ secrets.CLOUDSMITH_REPO }}/cloudsmith-demo:v1.0
