@@ -1,0 +1,28 @@
+name: Build and Push Docker Image
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: macos-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v2
+    
+    - name: Build Docker image
+      run: docker build -t cloudsmith-demo:v1.0 .
+    
+    - name: Tag image for Cloudsmith
+      run: docker tag cloudsmith-demo:v1.0 docker.cloudsmith.io/${{ secrets.CLOUDSMITH_ORG }}/${{ secrets.CLOUDSMITH_REPO }}/cloudsmith-demo:v1.0
+    
+    - name: Push to Cloudsmith
+      run: |
+        echo "${{ secrets.CLOUDSMITH_API_KEY }}" | docker login docker.cloudsmith.io -u ${{ secrets.CLOUDSMITH_USERNAME }} --password-stdin
+        docker push docker.cloudsmith.io/${{ secrets.CLOUDSMITH_ORG }}/${{ secrets.CLOUDSMITH_REPO }}/cloudsmith-demo:v1.0
