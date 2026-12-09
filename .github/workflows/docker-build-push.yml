@@ -14,57 +14,81 @@ jobs:
     - name: Checkout Repository
       uses: actions/checkout@v4
     
+    - name: Validate Secrets
+      run: |
+        echo "Validating GitHub secrets..."
+        
+        # Check each secret
+        if [ -z "${{ secrets.CLOUDSMITH_USERNAME }}" ]; then
+          echo "❌ ERROR: CLOUDSMITH_USERNAME is empty!"
+          exit 1
+        else
+          echo "✓ CLOUDSMITH_USERNAME is set"
+        fi
+        
+        if [ -z "${{ secrets.CLOUDSMITH_API_KEY }}" ]; then
+          echo "❌ ERROR: CLOUDSMITH_API_KEY is empty!"
+          exit 1
+        else
+          echo "✓ CLOUDSMITH_API_KEY is set"
+        fi
+        
+        if [ -z "${{ secrets.CLOUDSMITH_WORKSPACE }}" ]; then
+          echo "❌ ERROR: CLOUDSMITH_WORKSPACE is empty!"
+          echo "Make sure to add this secret to GitHub Settings > Secrets"
+          exit 1
+        else
+          echo "✓ CLOUDSMITH_WORKSPACE is set to: ${{ secrets.CLOUDSMITH_WORKSPACE }}"
+        fi
+        
+        if [ -z "${{ secrets.CLOUDSMITH_REPO }}" ]; then
+          echo "❌ ERROR: CLOUDSMITH_REPO is empty!"
+          echo "Make sure to add this secret to GitHub Settings > Secrets"
+          exit 1
+        else
+          echo "✓ CLOUDSMITH_REPO is set to: ${{ secrets.CLOUDSMITH_REPO }}"
+        fi
+        
+        echo ""
+        echo "Registry URL will be: docker.cloudsmith.io/${{ secrets.CLOUDSMITH_WORKSPACE }}/${{ secrets.CLOUDSMITH_REPO }}/cloudsmith-demo:v1.0"
+    
     - name: Set up Docker
       uses: docker/setup-buildx-action@v3
     
-    - name: Build Docker Image Locally
+    - name: Build Docker Image
       run: |
         echo "Building Docker image..."
         docker build -t cloudsmith-demo:v1.0 .
         docker images | grep cloudsmith-demo
-        echo "Build successful!"
     
-    - name: Verify Docker Credentials
+    - name: Login to Cloudsmith
       run: |
-        echo "Checking Cloudsmith credentials..."
-        if [ -z "${{ secrets.CLOUDSMITH_API_KEY }}" ]; then
-          echo "ERROR: CLOUDSMITH_API_KEY secret is empty"
-          exit 1
-        fi
-        if [ -z "${{ secrets.CLOUDSMITH_USERNAME }}" ]; then
-          echo "ERROR: CLOUDSMITH_USERNAME secret is empty"
-          exit 1
-        fi
-        echo "Credentials check passed"
-    
-    - name: Login to Cloudsmith Registry
-      run: |
-        echo "Logging in to Cloudsmith..."
+        echo "Authenticating with Cloudsmith..."
         echo "${{ secrets.CLOUDSMITH_API_KEY }}" | docker login docker.cloudsmith.io \
           -u "${{ secrets.CLOUDSMITH_USERNAME }}" \
           --password-stdin
-        echo "Login successful!"
-      continue-on-error: true
     
-    - name: Tag Image for Cloudsmith
-      if: success()
+    - name: Tag and Push Image
       run: |
-        REGISTRY_URL="docker.cloudsmith.io/${{ secrets.CLOUDSMITH_WORKSPACE }}/${{ secrets.CLOUDSMITH_REPO }}"
-        echo "Tagging image for: $REGISTRY_URL"
-        docker tag cloudsmith-demo:v1.0 $REGISTRY_URL/cloudsmith-demo:v1.0
-        docker tag cloudsmith-demo:v1.0 $REGISTRY_URL/cloudsmith-demo:latest
-        echo "Tags applied successfully!"
+        WORKSPACE="${{ secrets.CLOUDSMITH_WORKSPACE }}"
+        REPO="${{ secrets.CLOUDSMITH_REPO }}"
+        REGISTRY="docker.cloudsmith.io"
+        IMAGE_NAME="cloudsmith-demo"
+        TAG="v1.0"
+        
+        # Build full registry URL
+        FULL_URL="$REGISTRY/$WORKSPACE/$REPO/$IMAGE_NAME"
+        
+        echo "Tagging image as: $FULL_URL:$TAG"
+        docker tag cloudsmith-demo:v1.0 $FULL_URL:$TAG
+        docker tag cloudsmith-demo:v1.0 $FULL_URL:latest
+        
+        echo "Pushing images to Cloudsmith..."
+        docker push $FULL_URL:$TAG
+        docker push $FULL_URL:latest
+        
+        echo "✓ Push completed successfully!"
     
-    - name: Push Image to Cloudsmith
-      if: success()
-      run: |
-        REGISTRY_URL="docker.cloudsmith.io/${{ secrets.CLOUDSMITH_WORKSPACE }}/${{ secrets.CLOUDSMITH_REPO }}"
-        echo "Pushing image to Cloudsmith..."
-        docker push $REGISTRY_URL/cloudsmith-demo:v1.0
-        docker push $REGISTRY_URL/cloudsmith-demo:latest
-        echo "Push successful!"
-      continue-on-error: true
-    
-    - name: Logout from Docker
+    - name: Cleanup
       if: always()
       run: docker logout docker.cloudsmith.io || true
